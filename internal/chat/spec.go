@@ -102,13 +102,17 @@ func LoadFromFile(path string) (*Spec, error) {
 		return nil, err
 	}
 
+	return Parse(data, filepath.Dir(path))
+}
+
+func Parse(data []byte, baseDir string) (*Spec, error) {
 	var spec Spec
 	if err := json.Unmarshal(data, &spec); err != nil {
 		return nil, err
 	}
-	spec.resolveRelativePaths(filepath.Dir(path))
+	spec.resolveRelativePaths(baseDir)
 
-	if err := spec.normalize(); err != nil {
+	if err := spec.Normalize(); err != nil {
 		return nil, err
 	}
 
@@ -171,10 +175,10 @@ func (s *Spec) ApplyOverrides(overrides Overrides) error {
 		}
 	}
 
-	return s.normalize()
+	return s.Normalize()
 }
 
-func (s *Spec) normalize() error {
+func (s *Spec) Normalize() error {
 	if s.ChatTitle == "" {
 		s.ChatTitle = "WhatsApp Chat"
 	}

@@ -3,7 +3,7 @@
   "theme": "whatsapp",
   "background": {
     "image": "assets/background.png",
-    "overlay_opacity": 0.25
+    "overlay_opacity": 0
   },
   "audio": {
     "path": "assets/bed.m4a",
