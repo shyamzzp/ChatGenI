@@ -25,8 +25,8 @@ const (
 	baseFooterHeight        = 152
 	baseScreenPadding       = 30
 	baseBubblePaddingX      = 26
-	baseBubblePaddingTop    = 18
-	baseBubblePaddingBottom = 24
+	baseBubblePaddingTop    = 24
+	baseBubblePaddingBottom = 18
 	baseLineGap             = 8
 	baseMessageGap          = 12
 	phoneScreenAspect       = 9.0 / 18.5
