@@ -15,6 +15,22 @@ Basic render:
 go run ./cmd/chatgeni -input samples/weekend_chat.json -output output/weekend_chat.mp4
 ```
 
+Web editor and live preview:
+
+```bash
+npm install
+npm run dev
+```
+
+Web editor with MP4 render bridge:
+
+```bash
+go run ./cmd/chatgeni -listen :8080
+cd web
+npm install
+npm run dev
+```
+
 Advanced render with background, avatars, and audio from JSON:
 
 ```bash
@@ -42,6 +58,7 @@ go run ./cmd/chatgeni \
 ## CLI Flags
 
 - `-input`: path to the chat JSON file
+- `-listen`: start the HTTP render bridge instead of running a single export
 - `-output`: output MP4 path
 - `-workdir`: directory for intermediate PNG frames
 - `-keep-frames`: keep rendered PNG frames after export
@@ -73,7 +90,7 @@ Media paths inside JSON are resolved relative to the JSON file location.
   "background": {
     "image": "assets/background.png",
     "color": "#efe8df",
-    "overlay_opacity": 0.25
+    "overlay_opacity": 0
   },
   "audio": {
     "path": "assets/bed.m4a",
@@ -148,3 +165,12 @@ Media paths inside JSON are resolved relative to the JSON file location.
 - Per-message timing controls for more realistic pacing
 - H.264 video with `yuv420p` pixel format for broad mobile compatibility
 - Optional AAC audio stream for Instagram-ready exports
+
+## Web Render Bridge
+
+- Start the bridge with `go run ./cmd/chatgeni -listen :8080`
+- The web app posts the current JSON config to `POST /api/render` and downloads the returned MP4
+- The bridge also exposes `GET /api/health` for availability checks
+- In Vite dev, `/api/*` is proxied to `http://127.0.0.1:8080` by default
+- Set `VITE_RENDER_API_PROXY_TARGET` if your local bridge runs on another origin during dev
+- Set `VITE_RENDER_API_BASE_URL` for production builds where the API is not served from the same origin

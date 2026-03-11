@@ -92,3 +92,42 @@ func drawCircleOutline(dst *image.RGBA, centerX, centerY, radius int, clr color.
 func overlayRect(dst *image.RGBA, rect image.Rectangle, clr color.Color) {
 	imagedraw.Draw(dst, rect, image.NewUniform(clr), image.Point{}, imagedraw.Over)
 }
+
+func overlayRoundedRect(dst *image.RGBA, rect image.Rectangle, radius int, clr color.Color) {
+	if rect.Empty() {
+		return
+	}
+
+	mask := image.NewAlpha(image.Rect(0, 0, rect.Dx(), rect.Dy()))
+	maskBounds := mask.Bounds()
+	for y := maskBounds.Min.Y; y < maskBounds.Max.Y; y++ {
+		for x := maskBounds.Min.X; x < maskBounds.Max.X; x++ {
+			if insideRoundedRect(maskBounds, x, y, radius) {
+				mask.SetAlpha(x, y, color.Alpha{A: 255})
+			}
+		}
+	}
+
+	imagedraw.DrawMask(dst, rect, image.NewUniform(clr), image.Point{}, mask, image.Point{}, imagedraw.Over)
+}
+
+func drawRoundedImage(dst *image.RGBA, rect image.Rectangle, src image.Image, radius int) {
+	if rect.Empty() {
+		return
+	}
+
+	scaled := image.NewRGBA(image.Rect(0, 0, rect.Dx(), rect.Dy()))
+	drawImageCover(scaled, scaled.Bounds(), src)
+
+	mask := image.NewAlpha(image.Rect(0, 0, rect.Dx(), rect.Dy()))
+	maskBounds := mask.Bounds()
+	for y := maskBounds.Min.Y; y < maskBounds.Max.Y; y++ {
+		for x := maskBounds.Min.X; x < maskBounds.Max.X; x++ {
+			if insideRoundedRect(maskBounds, x, y, radius) {
+				mask.SetAlpha(x, y, color.Alpha{A: 255})
+			}
+		}
+	}
+
+	imagedraw.DrawMask(dst, rect, scaled, image.Point{}, mask, image.Point{}, imagedraw.Over)
+}

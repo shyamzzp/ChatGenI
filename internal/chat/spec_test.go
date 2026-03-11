@@ -13,8 +13,8 @@ func TestNormalizeDefaults(t *testing.T) {
 		},
 	}
 
-	if err := spec.normalize(); err != nil {
-		t.Fatalf("normalize returned error: %v", err)
+	if err := spec.Normalize(); err != nil {
+		t.Fatalf("Normalize returned error: %v", err)
 	}
 
 	if spec.Video.Width != defaultWidth || spec.Video.Height != defaultHeight {
@@ -38,8 +38,8 @@ func TestApplyOverrides(t *testing.T) {
 			{Sender: "alex", Text: "hello"},
 		},
 	}
-	if err := spec.normalize(); err != nil {
-		t.Fatalf("normalize returned error: %v", err)
+	if err := spec.Normalize(); err != nil {
+		t.Fatalf("Normalize returned error: %v", err)
 	}
 
 	err := spec.ApplyOverrides(Overrides{

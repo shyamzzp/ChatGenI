@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/shyamzzp/chatgeni/internal/bridge"
 	"github.com/shyamzzp/chatgeni/internal/chat"
 	"github.com/shyamzzp/chatgeni/internal/render"
 	"github.com/shyamzzp/chatgeni/internal/video"
@@ -40,6 +41,7 @@ func (a *avatarFlag) Set(value string) error {
 }
 
 func main() {
+	listenAddr := flag.String("listen", "", "Start the HTTP render bridge on this address instead of running a single export")
 	inputPath := flag.String("input", "", "Path to the input chat JSON file")
 	outputPath := flag.String("output", "output/chat.mp4", "Path to the generated MP4")
 	workdir := flag.String("workdir", "", "Directory to store rendered frames (defaults to a temp dir)")
@@ -62,6 +64,14 @@ func main() {
 	var avatars avatarFlag
 	flag.Var(&avatars, "avatar", "Set participant avatar image as id=path. Repeatable.")
 	flag.Parse()
+
+	if *listenAddr != "" {
+		fmt.Printf("chatgeni render bridge listening on %s\n", *listenAddr)
+		if err := bridge.ListenAndServe(*listenAddr); err != nil {
+			exitf("start render bridge: %v", err)
+		}
+		return
+	}
 
 	if *inputPath == "" {
 		exitf("missing required -input flag")
