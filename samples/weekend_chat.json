@@ -1,0 +1,53 @@
+{
+  "chat_title": "Weekend Plans",
+  "theme": "whatsapp",
+  "participants": [
+    {
+      "id": "ava",
+      "display_name": "Ava",
+      "side": "left",
+      "avatar_color": "#7bc3a3"
+    },
+    {
+      "id": "noah",
+      "display_name": "Noah",
+      "side": "right",
+      "avatar_color": "#c7efda"
+    }
+  ],
+  "messages": [
+    {
+      "sender": "ava",
+      "text": "Hey, are we still doing brunch tomorrow?",
+      "timestamp": "9:41 AM"
+    },
+    {
+      "sender": "noah",
+      "text": "Yes. I found a place with a rooftop view and really good coffee.",
+      "timestamp": "9:42 AM"
+    },
+    {
+      "sender": "ava",
+      "text": "Perfect. Send me the location and I will be there by 11.",
+      "timestamp": "9:42 AM"
+    },
+    {
+      "sender": "noah",
+      "text": "Done. Also bringing the camera so we can grab some reels after.",
+      "timestamp": "9:43 AM"
+    },
+    {
+      "sender": "ava",
+      "text": "That works. Instagram story is basically already made.",
+      "timestamp": "9:43 AM"
+    }
+  ],
+  "video": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "typing_ms": 800,
+    "message_hold_ms": 1400,
+    "ending_hold_ms": 2200
+  }
+}
