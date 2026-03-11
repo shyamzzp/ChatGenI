@@ -26,14 +26,18 @@ const (
 	contentPadding = 28
 	lineGap        = 12
 	messageGap     = 18
+	avatarSize     = 42
+	avatarLane     = 54
 )
 
 type Renderer struct {
-	spec       *chat.Spec
-	fonts      fontSet
-	timeline   []frameState
-	bodyTop    int
-	bodyBottom int
+	spec            *chat.Spec
+	fonts           fontSet
+	timeline        []frameState
+	bodyTop         int
+	bodyBottom      int
+	backgroundImage image.Image
+	avatars         map[string]image.Image
 }
 
 type fontSet struct {
@@ -65,13 +69,35 @@ func New(spec *chat.Spec) (*Renderer, error) {
 		return nil, err
 	}
 
-	return &Renderer{
+	renderer := &Renderer{
 		spec:       spec,
 		fonts:      fonts,
 		timeline:   buildTimeline(spec),
 		bodyTop:    headerHeight + 24,
 		bodyBottom: spec.Video.Height - footerHeight - 24,
-	}, nil
+		avatars:    map[string]image.Image{},
+	}
+
+	if spec.Background.Image != "" {
+		bg, err := loadImage(spec.Background.Image)
+		if err != nil {
+			return nil, fmt.Errorf("load background image: %w", err)
+		}
+		renderer.backgroundImage = bg
+	}
+
+	for _, participant := range spec.Participants {
+		if participant.AvatarImage == "" {
+			continue
+		}
+		img, err := loadImage(participant.AvatarImage)
+		if err != nil {
+			return nil, fmt.Errorf("load avatar image for %s: %w", participant.ID, err)
+		}
+		renderer.avatars[participant.ID] = img
+	}
+
+	return renderer, nil
 }
 
 func (r *Renderer) RenderFrames(dir string) error {
@@ -99,31 +125,34 @@ func (r *Renderer) RenderFrames(dir string) error {
 }
 
 func buildTimeline(spec *chat.Spec) []frameState {
-	typingFrames := msToFrames(spec.Video.TypingMS, spec.Video.FPS)
-	messageFrames := msToFrames(spec.Video.MessageHoldMS, spec.Video.FPS)
-	endingFrames := msToFrames(spec.Video.EndingHoldMS, spec.Video.FPS)
-
 	var timeline []frameState
-	for idx := range spec.Messages {
-		for frame := 0; frame < typingFrames; frame++ {
-			timeline = append(timeline, frameState{
-				visibleMessages: idx,
-				typingIndex:     idx,
-				typingPulse:     float64(frame) / math.Max(1, float64(typingFrames)),
-			})
+	for idx, message := range spec.Messages {
+		for frame := 0; frame < msToFrames(message.PauseBeforeMS, spec.Video.FPS); frame++ {
+			timeline = append(timeline, frameState{visibleMessages: idx, typingIndex: -1})
 		}
-		for frame := 0; frame < messageFrames; frame++ {
-			timeline = append(timeline, frameState{
-				visibleMessages: idx + 1,
-				typingIndex:     -1,
-			})
+
+		typingFrames := msToFrames(spec.EffectiveTypingMS(message), spec.Video.FPS)
+		if typingFrames > 0 {
+			for frame := 0; frame < typingFrames; frame++ {
+				timeline = append(timeline, frameState{
+					visibleMessages: idx,
+					typingIndex:     idx,
+					typingPulse:     float64(frame) / math.Max(1, float64(typingFrames)),
+				})
+			}
+		}
+
+		for frame := 0; frame < msToFrames(spec.EffectiveHoldMS(message), spec.Video.FPS); frame++ {
+			timeline = append(timeline, frameState{visibleMessages: idx + 1, typingIndex: -1})
+		}
+
+		for frame := 0; frame < msToFrames(message.PauseAfterMS, spec.Video.FPS); frame++ {
+			timeline = append(timeline, frameState{visibleMessages: idx + 1, typingIndex: -1})
 		}
 	}
-	for frame := 0; frame < endingFrames; frame++ {
-		timeline = append(timeline, frameState{
-			visibleMessages: len(spec.Messages),
-			typingIndex:     -1,
-		})
+
+	for frame := 0; frame < msToFrames(spec.Video.EndingHoldMS, spec.Video.FPS); frame++ {
+		timeline = append(timeline, frameState{visibleMessages: len(spec.Messages), typingIndex: -1})
 	}
 
 	if len(timeline) == 0 {
@@ -133,6 +162,9 @@ func buildTimeline(spec *chat.Spec) []frameState {
 }
 
 func msToFrames(ms, fps int) int {
+	if ms <= 0 {
+		return 0
+	}
 	frames := int(math.Round(float64(ms) * float64(fps) / 1000))
 	if frames < 1 {
 		return 1
@@ -180,17 +212,17 @@ func loadFonts(height int) (fontSet, error) {
 		return fontSet{}, err
 	}
 
-	return fontSet{
-		header: header,
-		name:   name,
-		body:   body,
-		time:   timeFace,
-		input:  input,
-	}, nil
+	return fontSet{header: header, name: name, body: body, time: timeFace, input: input}, nil
 }
 
 func (r *Renderer) drawBackground(img *image.RGBA) {
-	fillRect(img, img.Bounds(), color.RGBA{239, 232, 223, 255})
+	base := parseHexColor(r.spec.Background.Color, color.RGBA{239, 232, 223, 255})
+	fillRect(img, img.Bounds(), base)
+	if r.backgroundImage != nil {
+		drawImageCover(img, img.Bounds(), r.backgroundImage)
+		overlayAlpha := uint8(r.spec.Background.OverlayOpacity * 255)
+		fillRect(img, img.Bounds(), color.NRGBA{239, 232, 223, overlayAlpha})
+	}
 	pattern := color.RGBA{220, 214, 205, 255}
 	for y := 0; y < r.spec.Video.Height; y += 140 {
 		for x := 0; x < r.spec.Video.Width; x += 140 {
@@ -205,17 +237,18 @@ func (r *Renderer) drawHeader(img *image.RGBA) {
 	fillRect(img, image.Rect(0, 0, r.spec.Video.Width, headerHeight), color.RGBA{18, 140, 126, 255})
 
 	title := r.spec.ChatTitle
-	subtitle := fmt.Sprintf("%d participants", len(r.spec.Participants))
-	if len(r.spec.Participants) == 2 {
-		subtitle = "online"
+	subtitle := r.spec.UI.HeaderSubtitle
+	if subtitle == "" {
+		subtitle = fmt.Sprintf("%d participants", len(r.spec.Participants))
+		if len(r.spec.Participants) == 2 {
+			subtitle = "online"
+		}
 	}
 
 	lead := r.spec.Participants[0]
-	drawCircle(img, 78, 74, 34, parseHexColor(lead.AvatarColor, color.RGBA{117, 211, 170, 255}))
-	drawCenteredText(img, r.fonts.header, strings.ToUpper(initials(lead.DisplayName)), 78, 84, color.White)
+	r.drawAvatarOrFallback(img, lead, image.Rect(44, 40, 112, 108))
 	drawText(img, r.fonts.header, title, 138, 62, color.White)
 	drawText(img, r.fonts.body, subtitle, 138, 96, color.RGBA{219, 247, 241, 255})
-
 	drawText(img, r.fonts.body, "Search", r.spec.Video.Width-250, 78, color.White)
 	drawText(img, r.fonts.body, "More", r.spec.Video.Width-118, 78, color.White)
 }
@@ -226,7 +259,7 @@ func (r *Renderer) drawFooter(img *image.RGBA) {
 
 	inputRect := image.Rect(28, r.spec.Video.Height-footerHeight+26, r.spec.Video.Width-128, r.spec.Video.Height-30)
 	fillRoundedRect(img, inputRect, 38, color.White)
-	drawText(img, r.fonts.input, "Message", inputRect.Min.X+34, inputRect.Min.Y+46, color.RGBA{110, 110, 110, 255})
+	drawText(img, r.fonts.input, r.spec.UI.ComposerPlaceholder, inputRect.Min.X+34, inputRect.Min.Y+46, color.RGBA{110, 110, 110, 255})
 	drawText(img, r.fonts.body, "Add", inputRect.Max.X-54, inputRect.Min.Y+48, color.RGBA{104, 104, 104, 255})
 
 	drawCircle(img, r.spec.Video.Width-68, r.spec.Video.Height-74, 40, color.RGBA{18, 140, 126, 255})
@@ -234,7 +267,7 @@ func (r *Renderer) drawFooter(img *image.RGBA) {
 }
 
 func (r *Renderer) drawConversation(img *image.RGBA, state frameState) {
-	maxBubbleWidth := int(float64(r.spec.Video.Width) * 0.68)
+	maxBubbleWidth := int(float64(r.spec.Video.Width) * 0.62)
 
 	var layouts []bubbleLayout
 	for i := 0; i < state.visibleMessages; i++ {
@@ -260,11 +293,14 @@ func (r *Renderer) drawConversation(img *image.RGBA, state frameState) {
 
 	y := r.bodyTop - scroll
 	for idx, layout := range layouts {
-		x := screenPadding
+		x := screenPadding + avatarLane
+		avatarRect := image.Rect(screenPadding, y+layout.height-avatarSize, screenPadding+avatarSize, y+layout.height)
 		if layout.participant.Side == "right" {
-			x = r.spec.Video.Width - screenPadding - layout.width
+			x = r.spec.Video.Width - screenPadding - avatarLane - layout.width
+			avatarRect = image.Rect(r.spec.Video.Width-screenPadding-avatarSize, y+layout.height-avatarSize, r.spec.Video.Width-screenPadding, y+layout.height)
 		}
 		rect := image.Rect(x, y, x+layout.width, y+layout.height)
+		r.drawParticipantAvatar(img, avatarRect, layout.participant)
 		r.drawBubble(img, rect, layout, state, idx == len(layouts)-1 && state.typingIndex >= 0)
 		y += layout.height + messageGap
 	}
@@ -314,7 +350,6 @@ func (r *Renderer) layoutTyping(message chat.Message, maxBubbleWidth int) bubble
 			Timestamp: "typing...",
 		},
 		participant: participant,
-		lines:       nil,
 		textWidth:   width,
 		width:       width + contentPadding*2,
 		height:      height,
@@ -343,7 +378,7 @@ func (r *Renderer) drawBubble(img *image.RGBA, rect image.Rectangle, layout bubb
 
 	if isTyping {
 		r.drawTypingDots(img, rect, state.typingPulse)
-		drawText(img, r.fonts.time, layout.message.Timestamp, rect.Max.X-100, rect.Max.Y-18, color.RGBA{102, 119, 128, 255})
+		drawText(img, r.fonts.time, layout.message.Timestamp, rect.Max.X-contentPadding-textWidth(r.fonts.time, layout.message.Timestamp), rect.Max.Y-18, color.RGBA{102, 119, 128, 255})
 		return
 	}
 
@@ -361,6 +396,23 @@ func (r *Renderer) drawTypingDots(img *image.RGBA, rect image.Rectangle, pulse f
 		alpha := uint8(100 + 120*math.Abs(math.Sin((pulse+float64(i)*0.18)*math.Pi*2)))
 		drawCircle(img, startX+i*28, centerY, 7, color.RGBA{102, 119, 128, alpha})
 	}
+}
+
+func (r *Renderer) drawParticipantAvatar(img *image.RGBA, rect image.Rectangle, participant chat.Participant) {
+	r.drawAvatarOrFallback(img, participant, rect)
+}
+
+func (r *Renderer) drawAvatarOrFallback(img *image.RGBA, participant chat.Participant, rect image.Rectangle) {
+	if avatar, ok := r.avatars[participant.ID]; ok {
+		drawCircularImage(img, rect, avatar)
+		return
+	}
+
+	radius := min(rect.Dx(), rect.Dy()) / 2
+	centerX := rect.Min.X + rect.Dx()/2
+	centerY := rect.Min.Y + rect.Dy()/2
+	drawCircle(img, centerX, centerY, radius, parseHexColor(participant.AvatarColor, color.RGBA{117, 211, 170, 255}))
+	drawCenteredText(img, r.fonts.body, strings.ToUpper(initials(participant.DisplayName)), centerX, centerY+8, color.White)
 }
 
 func wrapText(face font.Face, text string, maxWidth int) ([]string, int) {
@@ -476,7 +528,7 @@ func fillRoundedRect(img *image.RGBA, rect image.Rectangle, radius int, clr colo
 }
 
 func fillRect(img *image.RGBA, rect image.Rectangle, clr color.Color) {
-	imagedraw.Draw(img, rect, image.NewUniform(clr), image.Point{}, imagedraw.Src)
+	imagedraw.Draw(img, rect, image.NewUniform(clr), image.Point{}, imagedraw.Over)
 }
 
 func insideRoundedRect(rect image.Rectangle, x, y, radius int) bool {

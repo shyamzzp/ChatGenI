@@ -1,36 +1,123 @@
 # ChatGenI
 
-ChatGenI is a Go CLI that turns a chat JSON file into a WhatsApp-style portrait MP4. It renders the conversation frame by frame, animates a short typing state before each message, and exports an Instagram-ready video.
+ChatGenI is a Go CLI that turns a chat JSON file into a WhatsApp-style portrait MP4. It renders the conversation frame by frame, supports profile photos, custom backgrounds, optional music, per-message timing controls, and exports an Instagram-ready video.
 
 ## Requirements
 
 - Go 1.25+
 - `ffmpeg` on your `PATH`
 
-## Usage
+## Quick Start
+
+Basic render:
 
 ```bash
 go run ./cmd/chatgeni -input samples/weekend_chat.json -output output/weekend_chat.mp4
 ```
 
-Optional flags:
+Advanced render with background, avatars, and audio from JSON:
 
-- `-workdir`: keep frames in a specific directory
-- `-keep-frames`: do not delete rendered PNG frames after the MP4 is created
+```bash
+go run ./cmd/chatgeni -input samples/advanced_chat.json -output output/advanced_chat.mp4
+```
+
+Advanced render with CLI overrides:
+
+```bash
+go run ./cmd/chatgeni \
+  -input samples/weekend_chat.json \
+  -output output/custom.mp4 \
+  -bg-image samples/assets/background.png \
+  -audio samples/assets/bed.m4a \
+  -audio-volume 0.25 \
+  -audio-loop \
+  -avatar ava=samples/assets/ava.png \
+  -avatar noah=samples/assets/noah.png \
+  -typing-ms 700 \
+  -message-hold-ms 1500 \
+  -subtitle "render preview" \
+  -composer-placeholder "Type a message"
+```
+
+## CLI Flags
+
+- `-input`: path to the chat JSON file
+- `-output`: output MP4 path
+- `-workdir`: directory for intermediate PNG frames
+- `-keep-frames`: keep rendered PNG frames after export
+- `-width`: override output width
+- `-height`: override output height
+- `-fps`: override output FPS
+- `-typing-ms`: override default typing duration
+- `-message-hold-ms`: override default message hold duration
+- `-ending-hold-ms`: override ending hold duration
+- `-bg-image`: override background image path
+- `-bg-color`: override background fallback color
+- `-bg-overlay`: background image overlay opacity from `0` to `1`
+- `-audio`: mux an audio file into the final MP4
+- `-audio-volume`: audio volume multiplier from `0` to `2`
+- `-audio-loop`: loop audio until the video ends
+- `-mute`: disable audio even if JSON config includes it
+- `-avatar`: repeatable participant avatar override in `id=path` format
+- `-subtitle`: override the header subtitle
+- `-composer-placeholder`: override the message composer placeholder
 
 ## JSON Format
 
+Media paths inside JSON are resolved relative to the JSON file location.
+
 ```json
 {
-  "chat_title": "Weekend Plans",
+  "chat_title": "Launch Cut",
   "theme": "whatsapp",
+  "background": {
+    "image": "assets/background.png",
+    "color": "#efe8df",
+    "overlay_opacity": 0.25
+  },
+  "audio": {
+    "path": "assets/bed.m4a",
+    "volume": 0.25,
+    "loop": true
+  },
+  "ui": {
+    "header_subtitle": "render preview",
+    "composer_placeholder": "Type a message"
+  },
   "participants": [
-    { "id": "ava", "display_name": "Ava", "side": "left", "avatar_color": "#7bc3a3" },
-    { "id": "noah", "display_name": "Noah", "side": "right", "avatar_color": "#c7efda" }
+    {
+      "id": "ava",
+      "display_name": "Ava",
+      "side": "left",
+      "avatar_color": "#7bc3a3",
+      "avatar_image": "assets/ava.png"
+    },
+    {
+      "id": "noah",
+      "display_name": "Noah",
+      "side": "right",
+      "avatar_color": "#f4b183",
+      "avatar_image": "assets/noah.png"
+    }
   ],
   "messages": [
-    { "sender": "ava", "text": "Hey, are we still doing brunch tomorrow?", "timestamp": "9:41 AM" },
-    { "sender": "noah", "text": "Yes. I found a place with a rooftop view.", "timestamp": "9:42 AM" }
+    {
+      "sender": "ava",
+      "text": "We need a cleaner cut for the launch reel.",
+      "timestamp": "10:12 AM",
+      "typing_ms": 650,
+      "hold_ms": 1400,
+      "pause_before_ms": 0,
+      "pause_after_ms": 250,
+      "show_typing": true
+    },
+    {
+      "sender": "noah",
+      "text": "I can export a portrait render with subtle pauses and music under it.",
+      "timestamp": "10:13 AM",
+      "show_typing": false,
+      "hold_ms": 1800
+    }
   ],
   "video": {
     "width": 1080,
@@ -43,9 +130,21 @@ Optional flags:
 }
 ```
 
+## Feature Notes
+
+- `participants[].avatar_image`: per-user profile photo
+- `background.image`: portrait background image, auto-scaled to cover the frame
+- `audio.path`: optional music or voice bed added during MP4 export
+- `messages[].typing_ms`: per-message typing duration override
+- `messages[].hold_ms`: per-message on-screen hold duration override
+- `messages[].pause_before_ms`: wait before typing starts
+- `messages[].pause_after_ms`: wait after the message appears
+- `messages[].show_typing`: disable typing animation for a specific message
+
 ## Output
 
-- Portrait 1080x1920 MP4 by default
+- Portrait `1080x1920` MP4 by default
 - WhatsApp-style header, bubbles, footer, and chat background
-- Typing animation before each message lands
+- Per-message timing controls for more realistic pacing
 - H.264 video with `yuv420p` pixel format for broad mobile compatibility
+- Optional AAC audio stream for Instagram-ready exports
